@@ -65,7 +65,7 @@ endif
 LIBS        := -lc -lkernel -lc++ \
 	       -lSceUserService -lSceVideoOut -lSceAudioOut -lScePad \
 	       -lSceSysmodule -lSceFreeType -lSDL2 -lScePigletv2VSH \
-	       -lSceImeDialog -lSceCommonDialog -lSceNetCtl -lSceSystemService \
+	       -lSceImeDialog -lSceNetCtl -lSceSystemService \
 	       -lSceNet \
 	       $(OPT_LIBS)
 

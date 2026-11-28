@@ -329,15 +329,16 @@ while ($true) { $l = $r.ReadLine(); if ($l) { Write-Host $l } }
 `console IP` → `web server listening` → … → `UI loop starting`); где лог
 оборван — там и краш.
 
-### 6.1. Найденная причина: старый libSDL2 на прошивке 13.xx (исправлено)
+### 6.1. Модернизация UI-стека: старый libSDL2 на прошивке 13.xx
 
-Реальный случай: лог обрывался сразу после WARN'ов загрузки IME-модулей, до
-какого-либо сообщения SDL — краш был внутри `SDL_Init(SDL_INIT_VIDEO)`.
-Причина: тулчейн поставляет `libSDL2.a` — порт OpenOrbis образца **2020 года**
-с прямым бэкендом `sceVideoOut*`; на прошивках 13.xx этот путь приводит к
-крашу при инициализации видео.
+Первая гипотеза (по обрыву лога перед сообщениями SDL) — краш внутри
+`SDL_Init`. Тулчейн поставляет `libSDL2.a` — порт OpenOrbis образца
+**2020 года** с прямым бэкендом `sceVideoOut*`; для прошивок 13.xx он
+неактуален в любом случае, поэтому UI-стек был обновлён (позже klog показал,
+что наблюдавшийся краш был раньше — см. п. 6.2, но эта модернизация
+остаётся обязательной частью пайплайна: старый SDL падал бы следующим).
 
-**Исправление (внесено в пайплайн):**
+**Сделано (внесено в пайплайн):**
 
 1. UI-бэкенд заменён на порт **[SDL-PS4 (bucanero)](https://github.com/bucanero/SDL-PS4)**
    — рендер через Piglet GLES; именно его используют работающие на 13.xx
@@ -356,17 +357,45 @@ while ($true) { $l = $r.ReadLine(); if ($l) { Write-Host $l } }
 если текст не отрисовался — ищите в логе `FT_Init_FreeType failed` (система
 без модуля FreeTypeOl) — приложение при этом продолжает работать без текста.
 
-### 6.2. Вторая ступень того же краша: профиль прав процесса для Piglet
+### 6.2. Настоящая причина краша по klog: неразрешённый импорт libSceCommonDialog
 
-Даже после замены SDL краш мог оставаться на том же месте (лог обрывается
-после IME WARN'ов, `SDL_Init failed` не появляется — значит процесс погибает
-внутри `scePigletSetConfigurationVSH` уже загруженного piglet-модуля).
-Причина: Piglet GLES инициализируется **только** у процессов с homebrew
-GLES-профилем — в param.sfo это `CATEGORY=gde` + `ATTRIBUTE=32`
-(flatz's OpenGL ES write-up; по этому же профилю собран работающий
-RemotePkgInstallerNextGen: `gde`, attr 32, `PARENTAL_LEVEL 1`, тот же PAID
-и authinfo, что у нас).
+Замена SDL сама по себе краш не убрала — klog (GoldHEN, порт 3232) показал
+точную картину:
 
-**Исправление:** Makefile генерирует param.sfo с `CATEGORY 'gde'`,
-`ATTRIBUTE 32`, `PARENTAL_LEVEL 1`. Права, которые даёт gde-профиль,
-покрывают всё, что нужно GullDW: сокеты, запись в `/data`, NetCtl, VideoOut.
+```
+# exception: 0xa0020101 (PRX_NOT_RESOLVED_FUNCTION)
+# === Call to unpatched function is detected!!! ===
+# Required Module Name  : libSceCommonDialog
+# Required Function NID : 0xBA85292C6364CA09
+```
+
+Механика: `ime::init()` вызывает статический импорт
+`sceCommonDialogInitialize` (стаб `libSceCommonDialog` из тулчейна, NID
+0xBA85292C6364CA09). На прошивке 13.52 этот NID не разрешается, и **первый
+же вызов** неразрешённого импорта убивает процесс (fatal) — ещё до
+`SDL_Init`, поэтому лог обрывался одинаково на обеих сборках. Работает
+«ленивое связывание»: пока функцию не вызвали — краша нет, поэтому
+рабочие homebrew, лишь линкующие `-lSceCommonDialog`, но не вызывающие её,
+не падают.
+
+Попутные находки klog:
+
+- путь системных модулей внутри песочницы приложения —
+  `/<sandbox word>/common/lib/*.sprx`; наша загрузка из
+  `/system/common/lib/...` всегда давала ENOENT (0x80020002) — те самые WARN;
+- `libSceImeDialog.sprx` на 13.52 загружается и его NID резолвятся —
+  статические импорты IME-функций остались;
+- профиль `gde`/MiniApp принят системой (в дампе `appType=MINI_APP`,
+  `Category=gde`) — гипотеза «Piglet требует gde» крашем была не про это.
+
+**Исправление:**
+
+1. Статический импорт убран: `-lSceCommonDialog` больше не в `LIBS`,
+   `sceCommonDialogInitialize` больше не декларируется в `orbis_api.hpp`.
+2. `ime_dialog.cpp` грузит `libSceCommonDialog.sprx` в рантайме из
+   `/<sandbox word>/common/lib/` и резолвит `sceCommonDialogInitialize` через
+   `sceKernelDlsym` (по имени, с fallback на NID-строку
+   `BA85292C6364CA09`). Модуль недоступен → IME отключается с WARN, веб-UI
+   закрывает ввод — некритично.
+3. Пути загрузки IME-модулей исправлены на sandbox-относительные
+   (`sceKernelGetFsSandboxRandomWord()`, схема flatz).

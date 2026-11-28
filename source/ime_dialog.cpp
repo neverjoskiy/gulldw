@@ -7,6 +7,7 @@
 // the shipped installer apps use it.
 #include "ime_dialog.hpp"
 
+#include <stdio.h>
 #include <string.h>
 
 #include <mutex>
@@ -58,6 +59,23 @@ int32_t sceImeDialogGetResult(ImeDialogResult* result);
 int32_t sceImeDialogTerm(void);
 }
 
+// System modules are visible inside the app sandbox under
+// /<sandbox word>/common/lib; the literal "/system/common/lib" path does not
+// exist there (ENOENT). Same scheme as flatz's ps4_remote_pkg_installer.
+// Local declaration justified by comment per AI_CODING_GUIDELINES §13.1.
+extern "C" char* sceKernelGetFsSandboxRandomWord(void);
+
+int load_common_module(const char* sprxName) {
+    char* word = sceKernelGetFsSandboxRandomWord();
+    if (!word) {
+        LOGW("sandbox word unavailable - cannot load %s", sprxName);
+        return -1;
+    }
+    char path[160];
+    snprintf(path, sizeof(path), "/%s/common/lib/%s", word, sprxName);
+    return orbis::load_module(path);
+}
+
 struct ImeState {
     bool ready = false;
     bool busy = false;
@@ -75,15 +93,31 @@ bool init(std::string& errText) {
     if (g_ime.ready) return true;
 
     // Load the IME-related modules (some firmwares only expose them through
-    // the sysmodule manager).
-    orbis::load_module("/system/common/lib/libSceCommonDialog.sprx");
-    orbis::load_module("/system/common/lib/libSceImeDialog.sprx");
-    orbis::load_module("/system/common/lib/libSceIme.sprx");
+    // the sysmodule manager) with the correct sandbox-relative path.
+    int cdHandle = load_common_module("libSceCommonDialog.sprx");
+    load_common_module("libSceImeDialog.sprx");
+    load_common_module("libSceIme.sprx");
     sceSysmoduleLoadModule(orbis::SYSMODULE_IME_DIALOG);
 
-    int32_t rc = sceCommonDialogInitialize();
-    if (rc != 0 && rc != (int32_t)0x80B80002 /* already initialized */)
-        LOGW("sceCommonDialogInitialize: 0x%08X (continuing)", (uint32_t)rc);
+    // libSceCommonDialog must be resolved at RUNTIME: on firmware 13.x the
+    // stub NID (0xBA85292C6364CA09) of the static import does not resolve and
+    // the first call kills the process with PRX_NOT_RESOLVED_FUNCTION
+    // (CE-34878-0, see docs/TROUBLESHOOTING.md §6.2). IME stays best-effort:
+    // when the dialog stack is unavailable the web UI covers text input.
+    typedef int32_t (*sceCommonDialogInitialize_fn)(void);
+    void* cdInitPtr = nullptr;
+    if (cdHandle >= 0) {
+        orbis::dlsym(cdHandle, "sceCommonDialogInitialize", &cdInitPtr) ||
+            orbis::dlsym(cdHandle, "BA85292C6364CA09", &cdInitPtr); // NID-string fallback
+    }
+    sceCommonDialogInitialize_fn cdInit = (sceCommonDialogInitialize_fn)cdInitPtr;
+    if (!cdInit) {
+        LOGW("sceCommonDialogInitialize unavailable - IME disabled (web UI covers input)");
+    } else {
+        int32_t rc = cdInit();
+        if (rc != 0 && rc != (int32_t)0x80B80002 /* already initialized */)
+            LOGW("sceCommonDialogInitialize: 0x%08X (continuing)", (uint32_t)rc);
+    }
 
     g_ime.ready = true;
     LOGI("IME dialog ready");

@@ -3,13 +3,16 @@
 //
 // Direct imports (linked via OpenOrbis stub libs, auto-resolved by the OrbisOS
 // loader at process start - the standard, sample-proven pattern):
-//   libkernel, libSceUserService, libSceSysmodule, libSceCommonDialog,
+//   libkernel, libSceUserService, libSceSysmodule,
 //   libSceImeDialog, libSceNetCtl, libSceSystemService
 //
 // Runtime loading (sceKernelLoadStartModule + sceKernelDlsym, the pattern
 // proven by shipping GoldHEN homebrew such as SSPI) is used for service
 // libraries that must degrade gracefully if unavailable:
-//   libSceBgft.sprx, libSceAppInstUtil.sprx
+//   libSceBgft.sprx, libSceAppInstUtil.sprx, libSceCommonDialog
+//   (its v0.5.4-era stub NID does not resolve on firmware 13.x and an
+//   unresolved static import is FATAL - PRX_NOT_RESOLVED_FUNCTION, see
+//   docs/TROUBLESHOOTING.md §6.2)
 #pragma once
 #include <time.h>
 
@@ -30,9 +33,6 @@ std::int32_t sceUserServiceGetForegroundUser(std::int32_t* userId);
 // libSceSysmodule
 std::int32_t sceSysmoduleLoadModule(std::int32_t moduleId);
 std::int32_t sceSysmoduleUnloadModule(std::int32_t moduleId);
-
-// libSceCommonDialog
-std::int32_t sceCommonDialogInitialize(void);
 
 // libSceSystemService
 void sceSystemServicePowerTick(void);
