@@ -42,6 +42,14 @@ endif
 ifneq ($(CURL_LIB),)
 OPT_LIBS    += -lcurl
 OPT_CFLAGS  += -DGULL_HAVE_LIBCURL
+# static libcurl pulls its TLS/compression deps after it (mbedtls per the
+# PacBrew portlibs recipe); add them only when present in the toolchain
+ifneq ($(wildcard $(TOOLCHAIN)/lib/libmbedtls.a),)
+OPT_LIBS    += -lmbedtls -lmbedx509 -lmbedcrypto
+endif
+ifneq ($(wildcard $(TOOLCHAIN)/lib/libz.a),)
+OPT_LIBS    += -lz
+endif
 endif
 
 # sce_sys/about/right.sprx is optional; copy it from the toolchain if present.
