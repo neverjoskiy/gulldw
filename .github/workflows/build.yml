@@ -95,7 +95,7 @@ jobs:
           INST=/tmp/portlibs-install
           mkdir -p $INST/usr/include $INST/usr/lib
           export CC=clang
-          export CFLAGS="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -I$INST/usr/include -isysroot $TC"
+          export CFLAGS="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -I$INST/usr/include -I$TC/include -isysroot $TC"
           export CPPFLAGS="-I$INST/usr/include"
           export LDFLAGS="-L$INST/usr/lib"
           # zlib
