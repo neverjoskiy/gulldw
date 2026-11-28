@@ -100,7 +100,7 @@ jobs:
           # configure must be able to LINK its test programs: PS4 binaries need
           # the OpenOrbis link script + crt1, and the clang driver must not add
           # its own default crt objects / GNU ld (-nostdlib -fuse-ld=lld)
-          export LDFLAGS="-nostdlib -fuse-ld=lld -L$INST/usr/lib -L$TC/lib $TC/lib/crt1.o -Wl,--script=$TC/link.x -Wl,--eh-frame-hdr -lc -lkernel -lc++"
+          export LDFLAGS="-nostdlib -fuse-ld=lld -L$INST/usr/lib -L$TC/lib -Wl,--eh-frame-hdr -lc -lkernel -lc++"
           # zlib
           curl -fL https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz -o /tmp/zlib.tar.gz
           tar xzf /tmp/zlib.tar.gz -C /tmp
