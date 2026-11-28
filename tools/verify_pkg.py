@@ -181,7 +181,7 @@ if set_digests & (1 << 2):
     check("GeneralDigests.GameDigest == header.pfs_image_digest", gd_vals["GameDigest"], d[0x440:0x440 + 32])
 # MajorParamDigest: "ATTRIBUTE"+v+"CATEGORY"+v+"FORMAT"+v+"PUBTOOLVER"+v
 if set_digests & (1 << 5):
-    s = "ATTRIBUTE" + (sfo_vals.get("ATTRIBUTE") or "") + "CATEGORY" + (sfo_vals.get("CATEGORY") or "")
+    s = "ATTRIBUTE" + str(sfo_vals.get("ATTRIBUTE") or "") + "CATEGORY" + (sfo_vals.get("CATEGORY") or "")
     if "ATTRIBUTE2" in sfo_vals:
         s += "ATTRIBUTE2" + str(sfo_vals["ATTRIBUTE2"])
     if "FORMAT" in sfo_vals:
