@@ -164,9 +164,14 @@ Any community libcurl port works as long as it installs
 3. builds/caches the [SDL-PS4](https://github.com/bucanero/SDL-PS4) port and
    installs its `libSDL2.a` into the toolchain (the bundled 2020 libSDL2
    crashes on firmware 13.x — see `docs/TROUBLESHOOTING.md` §6.1);
-4. fetches DejaVu Sans, regenerates `icon0.png`;
-5. runs `tools/host_test.sh`;
-6. `make -j` → artifact upload **GullDW-pkg** (`*.pkg` + `eboot.bin`).
+4. builds/caches zlib + mbedtls + curl per the PacBrew portlibs PKGBUILD
+   recipes and installs them into the toolchain — HTTPS downloads work
+   (`GULL_HAVE_LIBCURL` is detected by the Makefile, static deps
+   `-lmbedtls -lmbedx509 -lmbedcrypto -lz` are linked after `-lcurl`);
+5. fetches DejaVu Sans, regenerates `icon0.png`;
+6. runs `tools/host_test.sh`;
+7. `make -j` → artifact upload **GullDW-pkg** (`*.pkg` + `eboot.bin` +
+   `build/gulldw.map` — the linker map, for symbolizing crash addresses).
 
 Download the artifact from the run's *Summary* page — no local setup needed.
 
