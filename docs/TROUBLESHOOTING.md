@@ -397,15 +397,17 @@ while ($true) { $l = $r.ReadLine(); if ($l) { Write-Host $l } }
    сместился ВНУТРЬ него — его собственный импорт из `libSceLncUtil`
    (NID 0x0F14648BB4F6138E) остался неразрешённым: ручная загрузка sprx не
    подтягивает зависимости модуля.
-2. Итоговый фикс — паттерн, проверенный NULL_store на 13.52: модуль диалогов
-   грузится через **`sceSysmoduleLoadModuleInternal
-   (ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG, 0x80000018)`** — системный
-   менеджер модулей сам резолвит все зависимости правильными NID; затем
-   `sceSysmoduleLoadModule(ORBIS_SYSMODULE_LIBIME)` и
-   `(ORBIS_SYSMODULE_IME_DIALOG)`, и только после этого статический импорт
-   `sceCommonDialogInitialize` (вернули в `LIBS` — с загруженным через
-   менеджер модулем ленивое связывание проходит штатно). Любая неудача на
-   шаге → IME отключается с WARN, веб-UI закрывает ввод; вызов
+2. Итоговый фикс — порядок загрузки как в SDL-бэкенде (проверен на 13.52):
+   **`sceSysmoduleLoadModuleInternal(SYSTEM_SERVICE 0x80000010)` и
+   `(USER_SERVICE 0x80000011)` ДО
+   `sceSysmoduleLoadModuleInternal(COMMON_DIALOG 0x80000018)`** — модуль
+   libSceSystemService экспортирует библиотеку `libSceLncUtil`, которую
+   импортирует CommonDialog; без него её импорт остаётся непривязанным и
+   первый вызов убивает процесс (klog: тот же NID 0x0F14648BB4F6138E при
+   загруженном CommonDialog). Затем `sceSysmoduleLoadModule(LIBIME)` +
+   `(IME_DIALOG)`, и только после этого статический импорт
+   `sceCommonDialogInitialize` (в `LIBS`). Любая неудача на шаге → IME
+   отключается с WARN, веб-UI закрывает ввод; вызов
    `sceCommonDialogInitialize` без успешной загрузки модуля не происходит —
    фатальный путь недостижим.
 3. Пути загрузки IME-модулей: ручные `sceKernelLoadStartModule` больше не

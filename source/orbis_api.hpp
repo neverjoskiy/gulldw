@@ -71,6 +71,8 @@ constexpr int32_t SYSMODULE_LIBIME = 0x0095;
 constexpr int32_t SYSMODULE_IME_DIALOG = 0x0096;
 constexpr int32_t SYSMODULE_FREETYPE_OL = 0x009A;
 constexpr int32_t SYSMODULE_MESSAGE_DIALOG = 0x00A4;
+constexpr std::uint32_t SYSMODULE_INTERNAL_SYSTEM_SERVICE = 0x80000010;
+constexpr std::uint32_t SYSMODULE_INTERNAL_USER_SERVICE = 0x80000011;
 constexpr std::uint32_t SYSMODULE_INTERNAL_COMMON_DIALOG = 0x80000018;
 
 } // namespace orbis

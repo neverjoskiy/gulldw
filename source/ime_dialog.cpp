@@ -75,14 +75,16 @@ bool init(std::string& errText) {
     std::lock_guard<std::mutex> g(g_imeM);
     if (g_ime.ready) return true;
 
-    // Dialog stack per the pattern proven by NULL_store on firmware 13.x:
-    // CommonDialog MUST come through the INTERNAL sysmodule manager so its
-    // own dependencies (libSceLncUtil and friends) are resolved by the
-    // system with current firmware NIDs. A manual
-    // sceKernelLoadStartModule("libSceCommonDialog.sprx") loads the module
-    // but leaves those imports unresolved - the first call then dies with
-    // PRX_NOT_RESOLVED_FUNCTION (docs/TROUBLESHOOTING.md §6.2). IME is
-    // best-effort: if any step fails, the web UI covers text input.
+    // Dialog stack, order mirroring SDL's PS4_LoadModules (proven on 13.x):
+    // libSceSystemService must be in the process BEFORE CommonDialog - it
+    // exports the libSceLncUtil library CommonDialog imports; klog showed
+    // that import unbound (PRX_NOT_RESOLVED_FUNCTION, fatal) when the
+    // service module was absent (docs/TROUBLESHOOTING.md §6.2). IME is
+    // best-effort: on any failure the web UI covers text input.
+    if (sceSysmoduleLoadModuleInternal(orbis::SYSMODULE_INTERNAL_SYSTEM_SERVICE) != 0)
+        LOGW("SYSTEM_SERVICE sysmodule load failed (continuing)");
+    if (sceSysmoduleLoadModuleInternal(orbis::SYSMODULE_INTERNAL_USER_SERVICE) != 0)
+        LOGW("USER_SERVICE sysmodule load failed (continuing)");
     uint32_t rc = (uint32_t)sceSysmoduleLoadModuleInternal(orbis::SYSMODULE_INTERNAL_COMMON_DIALOG);
     if (rc != 0) {
         LOGW("CommonDialog sysmodule load: 0x%08X - IME disabled (web UI covers input)", rc);
