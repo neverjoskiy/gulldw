@@ -388,14 +388,26 @@ while ($true) { $l = $r.ReadLine(); if ($l) { Write-Host $l } }
 - профиль `gde`/MiniApp принят системой (в дампе `appType=MINI_APP`,
   `Category=gde`) — гипотеза «Piglet требует gde» крашем была не про это.
 
-**Исправление:**
+**Исправление (в три шага, по данным klog с консоли):**
 
-1. Статический импорт убран: `-lSceCommonDialog` больше не в `LIBS`,
-   `sceCommonDialogInitialize` больше не декларируется в `orbis_api.hpp`.
-2. `ime_dialog.cpp` грузит `libSceCommonDialog.sprx` в рантайме из
-   `/<sandbox word>/common/lib/` и резолвит `sceCommonDialogInitialize` через
-   `sceKernelDlsym` (по имени, с fallback на NID-строку
-   `BA85292C6364CA09`). Модуль недоступен → IME отключается с WARN, веб-UI
-   закрывает ввод — некритично.
-3. Пути загрузки IME-модулей исправлены на sandbox-относительные
-   (`sceKernelGetFsSandboxRandomWord()`, схема flatz).
+1. Первый фикс: статический импорт убран (`-lSceCommonDialog` вне `LIBS`),
+   `sceCommonDialogInitialize` резолвился в рантайме через
+   `sceKernelLoadStartModule` + `sceKernelDlsym` из
+   `/<sandbox word>/common/lib/`. Результат: модуль **загрузился**, но крах
+   сместился ВНУТРЬ него — его собственный импорт из `libSceLncUtil`
+   (NID 0x0F14648BB4F6138E) остался неразрешённым: ручная загрузка sprx не
+   подтягивает зависимости модуля.
+2. Итоговый фикс — паттерн, проверенный NULL_store на 13.52: модуль диалогов
+   грузится через **`sceSysmoduleLoadModuleInternal
+   (ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG, 0x80000018)`** — системный
+   менеджер модулей сам резолвит все зависимости правильными NID; затем
+   `sceSysmoduleLoadModule(ORBIS_SYSMODULE_LIBIME)` и
+   `(ORBIS_SYSMODULE_IME_DIALOG)`, и только после этого статический импорт
+   `sceCommonDialogInitialize` (вернули в `LIBS` — с загруженным через
+   менеджер модулем ленивое связывание проходит штатно). Любая неудача на
+   шаге → IME отключается с WARN, веб-UI закрывает ввод; вызов
+   `sceCommonDialogInitialize` без успешной загрузки модуля не происходит —
+   фатальный путь недостижим.
+3. Пути загрузки IME-модулей: ручные `sceKernelLoadStartModule` больше не
+   используются для диалогов (системные модули внутри песочницы лежат в
+   `/<sandbox word>/common/lib/*.sprx`, а не в `/system/...`).

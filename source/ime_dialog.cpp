@@ -7,7 +7,6 @@
 // the shipped installer apps use it.
 #include "ime_dialog.hpp"
 
-#include <stdio.h>
 #include <string.h>
 
 #include <mutex>
@@ -59,25 +58,9 @@ int32_t sceImeDialogGetResult(ImeDialogResult* result);
 int32_t sceImeDialogTerm(void);
 }
 
-// System modules are visible inside the app sandbox under
-// /<sandbox word>/common/lib; the literal "/system/common/lib" path does not
-// exist there (ENOENT). Same scheme as flatz's ps4_remote_pkg_installer.
-// Local declaration justified by comment per AI_CODING_GUIDELINES §13.1.
-extern "C" char* sceKernelGetFsSandboxRandomWord(void);
-
-int load_common_module(const char* sprxName) {
-    char* word = sceKernelGetFsSandboxRandomWord();
-    if (!word) {
-        LOGW("sandbox word unavailable - cannot load %s", sprxName);
-        return -1;
-    }
-    char path[160];
-    snprintf(path, sizeof(path), "/%s/common/lib/%s", word, sprxName);
-    return orbis::load_module(path);
-}
-
 struct ImeState {
     bool ready = false;
+    bool dialogsOk = false; // CommonDialog stack loaded and initialized
     bool busy = false;
     uint16_t buffer[512 + 1] = {};
 };
@@ -92,32 +75,36 @@ bool init(std::string& errText) {
     std::lock_guard<std::mutex> g(g_imeM);
     if (g_ime.ready) return true;
 
-    // Load the IME-related modules (some firmwares only expose them through
-    // the sysmodule manager) with the correct sandbox-relative path.
-    int cdHandle = load_common_module("libSceCommonDialog.sprx");
-    load_common_module("libSceImeDialog.sprx");
-    load_common_module("libSceIme.sprx");
-    sceSysmoduleLoadModule(orbis::SYSMODULE_IME_DIALOG);
+    // Dialog stack per the pattern proven by NULL_store on firmware 13.x:
+    // CommonDialog MUST come through the INTERNAL sysmodule manager so its
+    // own dependencies (libSceLncUtil and friends) are resolved by the
+    // system with current firmware NIDs. A manual
+    // sceKernelLoadStartModule("libSceCommonDialog.sprx") loads the module
+    // but leaves those imports unresolved - the first call then dies with
+    // PRX_NOT_RESOLVED_FUNCTION (docs/TROUBLESHOOTING.md §6.2). IME is
+    // best-effort: if any step fails, the web UI covers text input.
+    uint32_t rc = (uint32_t)sceSysmoduleLoadModuleInternal(orbis::SYSMODULE_INTERNAL_COMMON_DIALOG);
+    if (rc != 0) {
+        LOGW("CommonDialog sysmodule load: 0x%08X - IME disabled (web UI covers input)", rc);
+        g_ime.ready = true;
+        return true;
+    }
+    if (sceSysmoduleLoadModule(orbis::SYSMODULE_LIBIME) != 0)
+        LOGW("libSceIme sysmodule load failed (continuing)");
+    if (sceSysmoduleLoadModule(orbis::SYSMODULE_IME_DIALOG) != 0)
+        LOGW("libSceImeDialog sysmodule load failed (continuing)");
 
-    // libSceCommonDialog must be resolved at RUNTIME: on firmware 13.x the
-    // stub NID (0xBA85292C6364CA09) of the static import does not resolve and
-    // the first call kills the process with PRX_NOT_RESOLVED_FUNCTION
-    // (CE-34878-0, see docs/TROUBLESHOOTING.md §6.2). IME stays best-effort:
-    // when the dialog stack is unavailable the web UI covers text input.
-    typedef int32_t (*sceCommonDialogInitialize_fn)(void);
-    void* cdInitPtr = nullptr;
-    if (cdHandle >= 0) {
-        orbis::dlsym(cdHandle, "sceCommonDialogInitialize", &cdInitPtr) ||
-            orbis::dlsym(cdHandle, "BA85292C6364CA09", &cdInitPtr); // NID-string fallback
+    int32_t crc = sceCommonDialogInitialize();
+    if (crc != 0 && crc != (int32_t)0x80B80002 /* already initialized */) {
+        LOGW("sceCommonDialogInitialize: 0x%08X - IME disabled (web UI covers input)",
+             (uint32_t)crc);
+        g_ime.ready = true;
+        return true;
     }
-    sceCommonDialogInitialize_fn cdInit = (sceCommonDialogInitialize_fn)cdInitPtr;
-    if (!cdInit) {
-        LOGW("sceCommonDialogInitialize unavailable - IME disabled (web UI covers input)");
-    } else {
-        int32_t rc = cdInit();
-        if (rc != 0 && rc != (int32_t)0x80B80002 /* already initialized */)
-            LOGW("sceCommonDialogInitialize: 0x%08X (continuing)", (uint32_t)rc);
-    }
+    g_ime.dialogsOk = true;
+    g_ime.ready = true;
+    LOGI("IME dialog ready");
+    return true;
 
     g_ime.ready = true;
     LOGI("IME dialog ready");
@@ -137,6 +124,10 @@ bool open(const std::string& title, const std::string& initialText, std::string&
                 errText = e;
                 return false;
             }
+        }
+        if (!g_ime.dialogsOk) {
+            errText = "system keyboard unavailable - enter the URL via the web interface";
+            return false;
         }
     }
 
