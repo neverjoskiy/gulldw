@@ -278,9 +278,14 @@ SDL_Surface* ft_render(const std::string& text, Font& f, const Color& c) {
         FT_GlyphSlot g = face->glyph;
         FT_Bitmap& bm = g->bitmap;
         int gx = penX + g->bitmap_left;
-        int gy = 3 + g->bitmap_top;
+        // FT bitmaps are top-down (row 0 = glyph top) and bitmap_top counts
+        // UP from the baseline; with y growing downward the glyph top sits at
+        // baseline_y - bitmap_top and rows advance downward. Baseline is at
+        // 3 + px (surface height = px + 6, 3px margins). Drawing rows with
+        // dy = top - row mirrors every glyph vertically.
+        int yTop = 3 + f.px - g->bitmap_top;
         for (int row = 0; row < (int)bm.rows; row++) {
-            int dy = gy - (int)row;
+            int dy = yTop + row;
             if (dy < 0 || dy >= s->h) continue;
             uint8_t* src = bm.buffer + row * bm.pitch;
             uint32_t* dst = (uint32_t*)((uint8_t*)s->pixels + (size_t)dy * (size_t)s->pitch);
