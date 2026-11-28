@@ -1,0 +1,16 @@
+# build artifacts
+build/
+*.pkg
+eboot.bin
+pkg.gp4
+sce_sys/param.sfo
+sce_sys/about/right.sprx
+
+# downloaded/installed assets
+*.o
+*.oelf
+*.elf
+
+# misc
+.DS_Store
+*.swp

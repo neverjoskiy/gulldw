@@ -1,0 +1,64 @@
+// GullDW - PS4 Multi-Thread Downloader
+// orbis_api.hpp - PS4 system API surface (direct imports + dynamic loaders)
+//
+// Direct imports (linked via OpenOrbis stub libs, auto-resolved by the OrbisOS
+// loader at process start - the standard, sample-proven pattern):
+//   libkernel, libSceUserService, libSceSysmodule, libSceCommonDialog,
+//   libSceImeDialog, libSceNetCtl, libSceSystemService
+//
+// Runtime loading (sceKernelLoadStartModule + sceKernelDlsym, the pattern
+// proven by shipping GoldHEN homebrew such as SSPI) is used for service
+// libraries that must degrade gracefully if unavailable:
+//   libSceBgft.sprx, libSceAppInstUtil.sprx
+#pragma once
+#include <time.h>
+
+#include <cstdint>
+#include <string>
+
+// ---- direct imports (resolved via import stubs at link time) ----
+extern "C" {
+
+// libkernel
+int sceKernelLoadStartModule(const char* path, std::uint64_t args, const void* argp,
+                             std::uint32_t flags, const void* pOpt, int* pRes);
+int sceKernelDlsym(int handle, const char* symbol, void** addr);
+
+// libSceUserService
+std::int32_t sceUserServiceGetForegroundUser(std::int32_t* userId);
+
+// libSceSysmodule
+std::int32_t sceSysmoduleLoadModule(std::int32_t moduleId);
+std::int32_t sceSysmoduleUnloadModule(std::int32_t moduleId);
+
+// libSceCommonDialog
+std::int32_t sceCommonDialogInitialize(void);
+
+// libSceSystemService
+void sceSystemServicePowerTick(void);
+
+} // extern "C"
+
+namespace orbis {
+
+// Loads a system .sprx and returns a module handle (< 0 on error).
+int load_module(const char* path);
+
+// Resolves a symbol (by C name) from a previously loaded module.
+bool dlsym(int handle, const char* name, void** out);
+
+// load_module + dlsym combo. Returns false and fills errText on failure.
+bool resolve(const char* sprxPath, const char* symbol, void** out, std::string* errText = nullptr);
+
+// Foreground user id via sceUserServiceGetForegroundUser.
+bool get_foreground_user(int32_t* userId);
+
+// sceSystemServicePowerTick wrapper (safe no-op on failure).
+void power_tick();
+
+// Internal sysmodule ids used by GullDW.
+constexpr int32_t SYSMODULE_IME_DIALOG = 0x0096;
+constexpr int32_t SYSMODULE_FREETYPE_OL = 0x009A;
+constexpr int32_t SYSMODULE_MESSAGE_DIALOG = 0x00A4;
+
+} // namespace orbis

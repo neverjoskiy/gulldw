@@ -1,0 +1,76 @@
+name: Build GullDW PS4 pkg
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang lld curl git python3 libssl1.1
+
+      - name: Cache OpenOrbis toolchain
+        id: tc-cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/openorbis
+          key: oosdk-toolchain-0.0.1.416-linux
+
+      - name: Download OpenOrbis toolchain
+        if: steps.tc-cache.outputs.cache-hit != 'true'
+        run: |
+          # illusion0001 build: create-fself with --authinfo support and
+          # updated headers. The official v0.5.4 create-fself writes an EMPTY
+          # authinfo, which current firmware (13.x + GoldHEN) rejects at
+          # launch ("The application data is corrupted"). This exact build is
+          # what actively shipped homebrew (RemotePkgInstallerNextGen) uses.
+          curl -fL https://github.com/illusion0001/OpenOrbis-PS4-Toolchain/releases/download/0.0.1.416/toolchain.tar.gz -o /tmp/tc.tar.gz
+          sudo mkdir -p /opt/openorbis
+          sudo tar xzf /tmp/tc.tar.gz -C /opt/openorbis
+          # the tarball nests the toolchain under OpenOrbis/PS4Toolchain; flatten
+          if [ ! -f /opt/openorbis/link.x ] && [ -d /opt/openorbis/OpenOrbis/PS4Toolchain ]; then
+            sudo cp -a /opt/openorbis/OpenOrbis/PS4Toolchain/. /opt/openorbis/
+            sudo rm -rf /opt/openorbis/OpenOrbis
+          fi
+          test -f /opt/openorbis/link.x || { echo "unexpected toolchain layout"; exit 1; }
+          test -f /opt/openorbis/lib/crt1.o || { echo "crt1.o missing"; exit 1; }
+
+      - name: Fetch UI font
+        run: |
+          curl -fL https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.tar.bz2 -o /tmp/dejavu.tar.bz2
+          tar xjf /tmp/dejavu.tar.bz2 -C /tmp
+          cp /tmp/dejavu-fonts-ttf-2.37/ttf/DejaVuSans.ttf assets/fonts/DejaVuSans.ttf
+
+      - name: Generate icon
+        run: python3 tools/make_icon.py sce_sys/icon0.png
+
+      - name: Run host unit tests
+        run: tools/host_test.sh
+
+      - name: Build pkg
+        run: |
+          export OO_PS4_TOOLCHAIN=/opt/openorbis
+          export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+          export LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}
+          make -j"$(nproc)"
+          test -s build/gulldw.elf
+          test -s eboot.bin
+          PKG=$(ls -1 *.pkg | head -n1)
+          test -s "$PKG"
+          echo "Built $PKG ($(du -h "$PKG" | cut -f1))"
+
+      - name: Upload pkg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GullDW-pkg
+          path: |
+            *.pkg
+            eboot.bin
