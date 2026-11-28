@@ -136,6 +136,7 @@ $(INTDIR)/%.o: $(SRCDIR)/%.cpp
 
 # optional right.sprx (only requested when the toolchain ships one)
 $(ABOUT_SPRX):
+	@mkdir -p $(@D)
 	cp $(ABOUT_SRC) $(ABOUT_SPRX)
 
 check-env:
