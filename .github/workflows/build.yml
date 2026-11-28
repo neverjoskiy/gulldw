@@ -122,7 +122,8 @@ jobs:
           autoreconf -fi
           CFLAGS="$CFLAGS -DSOL_IP=0" LIBS="-lSceNet" \
             ./configure --prefix=$INST/usr --host=x86_64 \
-            --disable-shared --enable-static --with-mbedtls --disable-manual
+            --disable-shared --enable-static --with-mbedtls --disable-manual \
+            || { tail -n 80 /tmp/curl-7.80.0/config.log; exit 1; }
           sed -i 's|#include <osreldate.h>|//#include <osreldate.h>|g' include/curl/curl.h
           make -C lib -j"$(nproc)"
           make -C lib install
