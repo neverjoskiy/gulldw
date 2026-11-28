@@ -19,7 +19,7 @@
 | Магия PKG | `7F 43 4E 54` (`\x7fCNT`) | да |
 | Content ID в заголовке PKG | `IV0000-GULL00001_00-GULLDWPKG0000000` | совпадает с gp4 и param.sfo |
 | param.sfo: APP_TYPE | `1` | как в официальном примере OpenOrbis hello_world v0.5.4 |
-| param.sfo: CATEGORY | `gd` | да |
+| param.sfo: CATEGORY | `gde` (homebrew GLES-профиль, см. п. 6.2) | да |
 | param.sfo: SYSTEM_VER | `0` (без требования прошивки) | да — ставится на любой FW |
 | param.sfo: TITLE_ID | `GULL00001` | совпадает с Content ID |
 | eboot.bin | SELF `0x1D3D154F`, подписан `create-fself --eboot "eboot.bin" --paid 0x3800000000000011 --authinfo tools/authinfo.hex` | PAID как в официальном Makefile OpenOrbis; authinfo — обязательное дополнение, см. п. 1.10 |
@@ -355,3 +355,18 @@ while ($true) { $l = $r.ReadLine(); if ($l) { Write-Host $l } }
 **Проверка после установки:** лог должен дойти до `UI loop starting`;
 если текст не отрисовался — ищите в логе `FT_Init_FreeType failed` (система
 без модуля FreeTypeOl) — приложение при этом продолжает работать без текста.
+
+### 6.2. Вторая ступень того же краша: профиль прав процесса для Piglet
+
+Даже после замены SDL краш мог оставаться на том же месте (лог обрывается
+после IME WARN'ов, `SDL_Init failed` не появляется — значит процесс погибает
+внутри `scePigletSetConfigurationVSH` уже загруженного piglet-модуля).
+Причина: Piglet GLES инициализируется **только** у процессов с homebrew
+GLES-профилем — в param.sfo это `CATEGORY=gde` + `ATTRIBUTE=32`
+(flatz's OpenGL ES write-up; по этому же профилю собран работающий
+RemotePkgInstallerNextGen: `gde`, attr 32, `PARENTAL_LEVEL 1`, тот же PAID
+и authinfo, что у нас).
+
+**Исправление:** Makefile генерирует param.sfo с `CATEGORY 'gde'`,
+`ATTRIBUTE 32`, `PARENTAL_LEVEL 1`. Права, которые даёт gde-профиль,
+покрывают всё, что нужно GullDW: сокеты, запись в `/data`, NetCtl, VideoOut.

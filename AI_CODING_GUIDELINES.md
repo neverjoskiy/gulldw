@@ -686,6 +686,9 @@ eboot.bin → (create-gp4) pkg.gp4 → (PkgTool.Core) IV0000-GULL00001_00-GULLDW
    `-std=gnu++17`, `-Wall -Wextra`, `--paid 0x3800000000000011`,
    `--authinfo "$(cat tools/authinfo.hex)"` (пустая authinfo = «повреждено»
    на 13.xx, файл профиля не редактировать и не удалять),
+   sfo-профиль `CATEGORY 'gde'` + `ATTRIBUTE 32` + `PARENTAL_LEVEL 1`
+   (права на Piglet GLES для SDL-рендера; `gd`/0 = краш на 13.xx — см.
+   `docs/TROUBLESHOOTING.md` §6.2), `-mstackrealign`,
    `TITLE_ID := GULL00001`, `CONTENT_ID`, `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`.
 4. `pkg.gp4`, `eboot.bin`, `sce_sys/param.sfo`, `sce_sys/about/right.sprx`,
    `*.pkg` — **генерируемые** файлы. Они в `.gitignore`; не коммитить и не
