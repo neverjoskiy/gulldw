@@ -78,14 +78,10 @@ jobs:
       - name: Install SDL-PS4 into toolchain
         run: cp SDL-PS4/orbis/libSDL2.a /opt/openorbis/lib/libSDL2.a
 
-      - name: Build libcurl port (HTTPS support)
-        run: |
-          # PacBrew portlibs curl -> $OO_PS4_TOOLCHAIN/lib/libcurl.a; the
-          # Makefile auto-detects it and defines GULL_HAVE_LIBCURL. Without
-          # it every https:// URL fails the probe with a clear error.
-          git clone --depth 1 https://github.com/PacBrew/ps4-openorbis-portlibs.git /tmp/ports
-          make -C /tmp/ports/ports/curl -j"$(nproc)" install OO_PS4_TOOLCHAIN=/opt/openorbis
-          test -s /opt/openorbis/lib/libcurl.a
+      # HTTPS (libcurl): the PacBrew portlibs repo builds ports via Arch
+      # PKGBUILDs (makepkg), not plain make - replicating the zlib -> mbedtls
+      # -> curl chain in CI is a follow-up. Until then https:// URLs fail the
+      # probe with a clear "HTTPS requires libcurl" message.
 
       - name: Fetch UI font
         run: |

@@ -5,14 +5,18 @@
 # - downloads/installs the OpenOrbis PS4 Toolchain (illusion0001 build 0.0.1.416;
 #   its create-fself supports --authinfo, which current firmware 13.x requires)
 # - optionally builds the SDL-PS4 port (Piglet GLES renderer, REQUIRED on
-#   firmware 13.x - the bundled 2020 libSDL2 crashes there) and PacBrew
-#   ps4-openorbis-portlibs (curl for HTTPS)
+#   firmware 13.x - the bundled 2020 libSDL2 crashes there)
 # - compiles GullDW and packs the installable .pkg
+#
+# HTTPS support (libcurl): the Makefile auto-detects libcurl.a in the
+# toolchain. There is no build.sh recipe for it yet - the PacBrew portlibs
+# ship PKGBUILDs (Arch makepkg flow: zlib -> mbedtls -> curl), see
+# PacBrew/ps4-openorbis-portlibs. Drop a self-built libcurl.a into
+# $OO_PS4_TOOLCHAIN/lib to enable https://.
 #
 # Usage:
 #   ./build.sh            # build (uses existing toolchain if OO_PS4_TOOLCHAIN is set)
 #   ./build.sh --install-deps   # also apt/pacman install host prerequisites
-#   ./build.sh --with-curl      # build the libcurl port for https:// support
 #   ./build.sh --with-sdl2      # build the SDL-PS4 port into the toolchain
 #                               # (firmware 13.x needs it; CI always builds it)
 #   ./build.sh --skip-pkg       # compile + link only (no .pkg)
@@ -22,7 +26,7 @@ TC_VERSION="0.0.1.416"
 TC_URL="https://github.com/illusion0001/OpenOrbis-PS4-Toolchain/releases/download/${TC_VERSION}/toolchain.tar.gz"
 TC_DEFAULT_DIR="/opt/openorbis"
 TC_DIR="${OO_PS4_TOOLCHAIN:-$TC_DEFAULT_DIR}"
-PORTLIBS_URL="https://github.com/PacBrew/ps4-openorbis-portlibs.git"
+
 FONT_URL="https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.tar.bz2"
 PROJ="$(cd "$(dirname "$0")" && pwd)"
 
@@ -111,20 +115,13 @@ fi
 [[ -f "$PROJ/sce_sys/icon0.png" ]] || python3 "$PROJ/tools/make_icon.py" "$PROJ/sce_sys/icon0.png"
 
 # ---------------------------------------------------------------------------
-# 3. optional libcurl port (HTTPS support)
+# 3. HTTPS support check (libcurl is NOT built here - see the header note)
 # ---------------------------------------------------------------------------
-if [[ "$WITH_CURL" == 1 && ! -f "$TC_DIR/lib/libcurl.a" ]]; then
-  log "building libcurl port (takes a few minutes)"
-  TMP=$(mktemp -d)
-  git clone --depth 1 "$PORTLIBS_URL" "$TMP/ports" || die "portlibs clone failed"
-  if [[ -d "$TMP/ports/ports/curl" ]]; then
-    make -C "$TMP/ports/ports/curl" -j"$(nproc)" install \
-      OO_PS4_TOOLCHAIN="$TC_DIR" || die "curl port build failed"
-  else
-    log "curl port not found in portlibs layout - building skipped"
-    log "  (looked for $TMP/ports/ports/curl)"
-  fi
-  rm -rf "$TMP"
+if [[ "$WITH_CURL" == 1 ]]; then
+  die "--with-curl was removed: the PacBrew portlibs build ports via Arch
+     PKGBUILDs (makepkg), which build.sh does not implement. Build
+     zlib/mbedtls/curl per PacBrew/ps4-openorbis-portlibs and copy
+     libcurl.a into $TC_DIR/lib - the Makefile picks it up automatically"
 fi
 
 # ---------------------------------------------------------------------------
