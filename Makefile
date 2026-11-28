@@ -57,17 +57,21 @@ endif
 
 # ---------------- compile / link flags ----------------
 # Libraries linked into the ELF (mirrors the OpenOrbis SDL2 sample):
+# - SDL2 comes from the SDL-PS4 port (bucanero), which renders through
+#   Piglet GLES - hence -lScePigletv2VSH; the port loads the module itself.
 # - service libs that must degrade gracefully (libSceBgft / libSceAppInstUtil)
 #   are resolved at RUNTIME via sceKernelLoadStartModule + sceKernelDlsym and
 #   are intentionally NOT linked statically.
 LIBS        := -lc -lkernel -lc++ \
 	       -lSceUserService -lSceVideoOut -lSceAudioOut -lScePad \
-	       -lSceSysmodule -lSceFreeType -lSDL2 \
+	       -lSceSysmodule -lSceFreeType -lSDL2 -lScePigletv2VSH \
 	       -lSceImeDialog -lSceCommonDialog -lSceNetCtl -lSceSystemService \
 	       -lSceNet \
 	       $(OPT_LIBS)
 
-CFLAGS      := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c \
+# -mstackrealign: SSE code assumes a 16-byte-aligned stack; without it newer
+# clang builds crash inside library code on PS4 (see NULL_store's Makefile).
+CFLAGS      := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -mstackrealign -c \
 	       -std=gnu++17 -O2 -Wall -Wextra \
 	       $(OPT_CFLAGS) \
 	       -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include \

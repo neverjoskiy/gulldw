@@ -55,7 +55,10 @@ cd GullDW
 
 1. downloads/installs the OpenOrbis toolchain (illusion0001 build `0.0.1.416`)
    into `/opt/openorbis` (set `OO_PS4_TOOLCHAIN` to override the location);
-2. fetches the UI font (DejaVu Sans) into `assets/fonts/`;
+2. `--with-sdl2` (needed for firmware 13.x — see below): builds the
+   [SDL-PS4](https://github.com/bucanero/SDL-PS4) port (Piglet GLES renderer)
+   and replaces the toolchain's bundled `libSDL2.a` with it;
+3. fetches the UI font (DejaVu Sans) into `assets/fonts/`;
 3. regenerates `sce_sys/icon0.png` via `tools/make_icon.py`;
 4. compiles all sources (`make -j`), links `build/gulldw.elf`, runs
    `create-fself` → `eboot.bin`;
@@ -156,11 +159,14 @@ Any community libcurl port works as long as it installs
 
 `.github/workflows/build.yml` builds the `.pkg` on every push:
 
-1. `ubuntu-22.04` runner, installs `clang`, `lld`, `libssl1.1`;
+1. `ubuntu-22.04` runner, installs `clang`, `lld`, `cmake`, `libssl1.1`;
 2. downloads/caches the OpenOrbis toolchain 0.0.1.416 (`/opt/openorbis`);
-3. fetches DejaVu Sans, regenerates `icon0.png`;
-4. runs `tools/host_test.sh`;
-5. `make -j` → artifact upload **GullDW-pkg** (`*.pkg` + `eboot.bin`).
+3. builds/caches the [SDL-PS4](https://github.com/bucanero/SDL-PS4) port and
+   installs its `libSDL2.a` into the toolchain (the bundled 2020 libSDL2
+   crashes on firmware 13.x — see `docs/TROUBLESHOOTING.md` §6.1);
+4. fetches DejaVu Sans, regenerates `icon0.png`;
+5. runs `tools/host_test.sh`;
+6. `make -j` → artifact upload **GullDW-pkg** (`*.pkg` + `eboot.bin`).
 
 Download the artifact from the run's *Summary* page — no local setup needed.
 

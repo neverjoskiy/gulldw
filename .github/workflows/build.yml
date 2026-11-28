@@ -15,7 +15,7 @@ jobs:
       - name: Install host dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang lld curl git python3 libssl1.1
+          sudo apt-get install -y build-essential clang lld curl git python3 cmake libssl1.1
 
       - name: Cache OpenOrbis toolchain
         id: tc-cache
@@ -42,6 +42,41 @@ jobs:
           fi
           test -f /opt/openorbis/link.x || { echo "unexpected toolchain layout"; exit 1; }
           test -f /opt/openorbis/lib/crt1.o || { echo "crt1.o missing"; exit 1; }
+
+      - name: Checkout SDL-PS4
+        uses: actions/checkout@v4
+        with:
+          repository: bucanero/SDL-PS4
+          ref: ps4
+          path: SDL-PS4
+
+      - name: Cache SDL-PS4 library
+        id: cache-sdl2
+        uses: actions/cache@v4
+        with:
+          path: SDL-PS4/orbis/libSDL2.a
+          key: sdl-ps4-bucanero-ps4-linux-v1
+
+      - name: Build SDL-PS4 (Piglet GPU renderer)
+        if: steps.cache-sdl2.outputs.cache-hit != 'true'
+        working-directory: SDL-PS4
+        env:
+          OO_PS4_TOOLCHAIN: /opt/openorbis
+        run: |
+          # The toolchain's bundled libSDL2.a (2020 OpenOrbis port, raw
+          # VideoOut backend) crashes on current firmware (13.x) inside
+          # SDL_Init -> CE-34878-0. The bucanero SDL-PS4 port renders through
+          # Piglet GLES and is what shipped homebrew uses on 13.x.
+          mkdir -p orbis
+          # HAVE_GCC_WERROR_DECLARATION_AFTER_STATEMENT: the fork predates
+          # stricter clang diagnostics on declaration-after-statement; keep
+          # them as warnings so the build does not depend on runner clang.
+          cmake -S . -B orbis --toolchain cmake/openorbis.cmake -DCMAKE_BUILD_TYPE=Release \
+            -DHAVE_GCC_WERROR_DECLARATION_AFTER_STATEMENT=FALSE
+          cmake --build orbis -j "$(nproc)"
+
+      - name: Install SDL-PS4 into toolchain
+        run: cp SDL-PS4/orbis/libSDL2.a /opt/openorbis/lib/libSDL2.a
 
       - name: Fetch UI font
         run: |

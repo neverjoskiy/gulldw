@@ -4,13 +4,17 @@
 # - installs base packages (Debian/Arch) needed by the toolchain and ports
 # - downloads/installs the OpenOrbis PS4 Toolchain (illusion0001 build 0.0.1.416;
 #   its create-fself supports --authinfo, which current firmware 13.x requires)
-# - optionally builds PacBrew ps4-openorbis-portlibs (curl for HTTPS)
+# - optionally builds the SDL-PS4 port (Piglet GLES renderer, REQUIRED on
+#   firmware 13.x - the bundled 2020 libSDL2 crashes there) and PacBrew
+#   ps4-openorbis-portlibs (curl for HTTPS)
 # - compiles GullDW and packs the installable .pkg
 #
 # Usage:
 #   ./build.sh            # build (uses existing toolchain if OO_PS4_TOOLCHAIN is set)
 #   ./build.sh --install-deps   # also apt/pacman install host prerequisites
 #   ./build.sh --with-curl      # build the libcurl port for https:// support
+#   ./build.sh --with-sdl2      # build the SDL-PS4 port into the toolchain
+#                               # (firmware 13.x needs it; CI always builds it)
 #   ./build.sh --skip-pkg       # compile + link only (no .pkg)
 set -euo pipefail
 
@@ -27,11 +31,13 @@ die() { printf '\033[1;31m[gulldw] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
 INSTALL_DEPS=0
 WITH_CURL=0
+WITH_SDL2=0
 SKIP_PKG=0
 for arg in "$@"; do
   case "$arg" in
     --install-deps) INSTALL_DEPS=1 ;;
     --with-curl) WITH_CURL=1 ;;
+    --with-sdl2) WITH_SDL2=1 ;;
     --skip-pkg) SKIP_PKG=1 ;;
     *) die "unknown option: $arg" ;;
   esac
@@ -118,6 +124,29 @@ if [[ "$WITH_CURL" == 1 && ! -f "$TC_DIR/lib/libcurl.a" ]]; then
     log "curl port not found in portlibs layout - building skipped"
     log "  (looked for $TMP/ports/ports/curl)"
   fi
+  rm -rf "$TMP"
+fi
+
+# ---------------------------------------------------------------------------
+# 3b. optional SDL-PS4 port (Piglet GLES renderer)
+# ---------------------------------------------------------------------------
+# The toolchain's bundled libSDL2.a (2020 OpenOrbis VideoOut port) crashes on
+# firmware 13.x inside SDL_Init (CE-34878-0). The bucanero SDL-PS4 port is
+# what shipped homebrew uses there; CI builds it automatically, local builds
+# opt in with --with-sdl2 (overwrites $TC_DIR/lib/libSDL2.a).
+if [[ "$WITH_SDL2" == 1 ]]; then
+  log "building SDL-PS4 port (Piglet GLES renderer)"
+  TMP=$(mktemp -d)
+  git clone --depth 1 -b ps4 "https://github.com/bucanero/SDL-PS4.git" "$TMP/sdl2" \
+    || die "SDL-PS4 clone failed"
+  OO_PS4_TOOLCHAIN="$TC_DIR" cmake -S "$TMP/sdl2" -B "$TMP/sdl2/orbis" \
+    --toolchain "$TMP/sdl2/cmake/openorbis.cmake" -DCMAKE_BUILD_TYPE=Release \
+    -DHAVE_GCC_WERROR_DECLARATION_AFTER_STATEMENT=FALSE \
+    || die "SDL-PS4 cmake configure failed"
+  cmake --build "$TMP/sdl2/orbis" -j"$(nproc)" || die "SDL-PS4 build failed"
+  cp "$TMP/sdl2/orbis/libSDL2.a" "$TC_DIR/lib/libSDL2.a" \
+    || die "cannot install libSDL2.a into the toolchain"
+  log "libSDL2.a installed into $TC_DIR/lib"
   rm -rf "$TMP"
 fi
 

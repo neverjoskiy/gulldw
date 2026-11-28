@@ -49,9 +49,10 @@ trigger their installation via the PS4's own package system.
   shipping homebrew). Fallback: `sceAppInstUtilAppInstallPkg`. If both
   refuse, the `.pkg` stays in `/data/pkg` and can be installed manually via
   **Settings → Debug Settings → Game → Package Installer**.
-- **Dark modern UI** — 1080p SDL2 interface (software renderer, exactly like
-  the official OpenOrbis SDL2 sample) with per-thread progress bars, DS4
-  navigation, total + per-connection speed, ETA and status chips.
+- **Dark modern UI** — 1080p SDL2 interface (accelerated Piglet GLES renderer
+  via the [SDL-PS4](https://github.com/bucanero/SDL-PS4) port) with per-thread
+  progress bars, DS4 navigation, total + per-connection speed, ETA and status
+  chips.
 - **HTTPS** — plain HTTP works with raw POSIX sockets; HTTPS is enabled
   automatically when a `libcurl` static port is present in the toolchain
   (`-DGULL_HAVE_LIBCURL`, see `docs/BUILDING.md`).

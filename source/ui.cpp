@@ -1,9 +1,12 @@
 // GullDW - PS4 Multi-Thread Downloader
-// ui.cpp - SDL2 dark modern UI (1920x1080, software renderer, DS4 navigation)
+// ui.cpp - SDL2 dark modern UI (1920x1080, accelerated renderer, DS4 navigation)
 //
-// Text rendering uses SDL2_ttf when the build links it (GULL_HAVE_SDL2_TTF),
-// otherwise it falls back to FreeType (shipped with every OpenOrbis release),
-// rendering glyphs into ARGB surfaces. Both paths produce identical output.
+// Rendering goes through SDL_CreateRenderer (Piglet GLES backend of the
+// SDL-PS4 port); the old software window-surface path is unavailable because
+// PS4 video drivers provide no window framebuffer. Text rendering uses
+// SDL2_ttf when the build links it (GULL_HAVE_SDL2_TTF), otherwise it falls
+// back to FreeType (shipped with every OpenOrbis release), rendering glyphs
+// into ARGB surfaces. Both paths produce identical output.
 #include "ui.hpp"
 
 #include <math.h>
@@ -166,7 +169,6 @@ void font_shutdown(Font& f) {
 
 // ---------------- renderer state ----------------
 SDL_Window* g_win = nullptr;
-SDL_Surface* g_surface = nullptr;
 SDL_Renderer* g_ren = nullptr;
 bool g_textOk = false;
 
@@ -702,10 +704,19 @@ int run(const Ctx& ctx) {
         SDL_Quit();
         return 1;
     }
-    g_surface = SDL_GetWindowSurface(g_win);
-    g_ren = SDL_CreateSoftwareRenderer(g_surface);
+    // Accelerated renderer (Piglet GLES via the SDL-PS4 port): the PS4 video
+    // drivers expose no window framebuffer, so SDL_GetWindowSurface /
+    // SDL_CreateSoftwareRenderer are unavailable - render() draws through
+    // g_ren and the loop presents with SDL_RenderPresent.
+    g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!g_ren) {
-        LOGE("SDL_CreateSoftwareRenderer failed: %s", SDL_GetError());
+        LOGW("accelerated renderer failed (%s) - trying any backend", SDL_GetError());
+        g_ren = SDL_CreateRenderer(g_win, -1, 0);
+    }
+    if (!g_ren) {
+        LOGE("SDL_CreateRenderer failed: %s", SDL_GetError());
+        SDL_DestroyWindow(g_win);
+        g_win = nullptr;
         SDL_Quit();
         return 1;
     }
@@ -742,8 +753,9 @@ int run(const Ctx& ctx) {
         }
         lastTick = SDL_GetTicks();
 
+        SDL_RenderClear(g_ren);
         render();
-        SDL_UpdateWindowSurface(g_win);
+        SDL_RenderPresent(g_ren);
         g_ui.frame++;
     }
 
