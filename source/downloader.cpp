@@ -271,6 +271,7 @@ void Downloader::Impl::worker_loop(std::shared_ptr<Job> job, int workerIdx) {
                 uint8_t& att = job->segAttempts[(size_t)segIdx];
                 att++;
                 if (att >= MAX_SEG_ATTEMPTS) {
+                    std::lock_guard<std::mutex> g(job->errM);
                     job->error = util::sprintf_str("segment %d failed after %d attempts", segIdx,
                                                    (int)att);
                 }
@@ -304,7 +305,10 @@ void Downloader::Impl::worker_loop(std::shared_ptr<Job> job, int workerIdx) {
             close(job->fd);
             job->fd = -1;
             save_meta(*job);
-            LOGE("job %llu FAILED: %s", (unsigned long long)job->id, job->error.c_str());
+            {
+                std::lock_guard<std::mutex> g(job->errM);
+                LOGE("job %llu FAILED: %s", (unsigned long long)job->id, job->error.c_str());
+            }
         }
     }
 }
@@ -700,6 +704,7 @@ uint64_t Downloader::add(const std::string& url, int threads, const std::string&
     std::thread([this, job, isResume]() {
         std::string err;
         if (!impl->setup_job(job, isResume, err)) {
+            std::lock_guard<std::mutex> g(job->errM);
             job->error = err;
             job->state.store((int)State::Failed);
             LOGE("job %llu setup failed: %s", (unsigned long long)job->id, err.c_str());
@@ -786,6 +791,7 @@ bool Downloader::resume(uint64_t id, std::string& errText) {
     std::thread([this, job]() {
         std::string err;
         if (!impl->setup_job(job, true, err)) {
+            std::lock_guard<std::mutex> g(job->errM);
             job->error = err;
             job->state.store((int)State::Failed);
         }
@@ -882,7 +888,10 @@ std::vector<JobView> Downloader::list() {
         v.total = job->total;
         v.threads = job->threads;
         v.state = (State)job->state.load();
-        v.error = job->error;
+        {
+            std::lock_guard<std::mutex> g(job->errM);
+            v.error = job->error;
+        }
         v.addedAt = job->addedAt;
         v.downloaded = job->downloaded.load();
         if (v.state == State::Installing) {

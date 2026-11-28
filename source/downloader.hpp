@@ -96,6 +96,10 @@ struct Job {
     uint64_t lastSampleMs = 0;
     uint64_t lastSampleBytes = 0;
     double speedBps = 0.0;
+    // error is written by setup/worker threads while list() copies it for
+    // every /api/status poll - std::string is not race-safe (a torn copy
+    // poisons the heap and crashes later). Guarded with errM on every access.
+    std::mutex errM;
     std::string error;
     uint64_t addedAt = 0;
 
