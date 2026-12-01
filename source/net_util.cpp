@@ -17,38 +17,16 @@
 #include "orbis_api.hpp"
 #include "util.hpp"
 
-// libSceNetCtl (direct import)
-extern "C" {
-int32_t sceNetCtlInit(void);
-int32_t sceNetCtlGetInfo(int32_t type, void* info);
-}
+// NOTE: libSceNetCtl (sceNetCtlInit / sceNetCtlGetInfo) is intentionally NOT
+// imported statically. On firmware 13.52 with GoldHEN its NID
+// (0x9C22F437266C7790 in libSceNet) is not patched, and the first call to an
+// unresolved static import is FATAL (PRX_NOT_RESOLVED_FUNCTION, see
+// docs/TROUBLESHOOTING.md §6.2). local_ip() uses the UDP getsockname trick
+// below, which needs no sceNet* symbols at all.
 
 namespace netutil {
 
 namespace {
-
-// OrbisNetCtlInfo union - only ip_address is used here.
-union OrbisNetCtlInfoU {
-    uint32_t device;
-    char ssid[33];
-    char ip_address[16];
-    char netmask[16];
-    char default_route[16];
-};
-
-// ORBIS_NET_CTL_INFO_IP_ADDRESS = 14
-constexpr int32_t NET_CTL_INFO_IP_ADDRESS = 14;
-
-std::string ip_via_netctl() {
-    if (sceNetCtlInit() < 0) {
-        // already-initialized or failure; try GetInfo anyway
-    }
-    OrbisNetCtlInfoU info;
-    memset(&info, 0, sizeof(info));
-    if (sceNetCtlGetInfo(NET_CTL_INFO_IP_ADDRESS, &info) != 0) return "";
-    std::string ip = info.ip_address;
-    return ip;
-}
 
 std::string ip_via_udp_trick() {
     // connect() a UDP socket to a public address (no packets are sent) and
@@ -78,7 +56,6 @@ std::string ip_via_udp_trick() {
 
 std::string local_ip() {
     std::string ip = ip_via_udp_trick();
-    if (ip.empty()) ip = ip_via_netctl();
     if (ip.empty()) ip = "127.0.0.1";
     return ip;
 }

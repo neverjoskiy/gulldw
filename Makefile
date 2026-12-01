@@ -73,8 +73,7 @@ endif
 LIBS        := -lc -lkernel -lc++ \
 	       -lSceUserService -lSceVideoOut -lSceAudioOut -lScePad \
 	       -lSceSysmodule -lSceFreeType -lSDL2 -lScePigletv2VSH \
-	       -lSceImeDialog -lSceCommonDialog -lSceNetCtl -lSceSystemService \
-	       -lSceNet \
+	       -lSceImeDialog -lSceCommonDialog -lSceSystemService \
 	       $(OPT_LIBS)
 
 # -mstackrealign: SSE code assumes a 16-byte-aligned stack; without it newer

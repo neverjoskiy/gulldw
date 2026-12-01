@@ -4,7 +4,9 @@
 // Direct imports (linked via OpenOrbis stub libs, auto-resolved by the OrbisOS
 // loader at process start - the standard, sample-proven pattern):
 //   libkernel, libSceUserService, libSceSysmodule,
-//   libSceImeDialog, libSceNetCtl, libSceSystemService
+//   libSceImeDialog, libSceSystemService
+// (libSceNetCtl is NOT imported statically: its NID is unpatched on 13.52 and
+// the first call is fatal - net_util uses a UDP fallback, see TROUBLESHOOTING §6.2)
 //
 // Runtime loading (sceKernelLoadStartModule + sceKernelDlsym, the pattern
 // proven by shipping GoldHEN homebrew such as SSPI) is used for service

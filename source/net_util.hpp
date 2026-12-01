@@ -9,8 +9,9 @@
 namespace netutil {
 
 // Returns the console's LAN IPv4 address ("192.168.1.42") for display.
-// Tries sceNetCtl first (via libSceNetCtl), falls back to a UDP getsockname
-// trick against the default route. Never blocks longer than ~1s.
+// Uses a UDP getsockname trick against the default route (no sceNet*
+// static imports - their NIDs are unpatched on 13.52 and calling them is
+// fatal). Never blocks longer than ~1s.
 std::string local_ip();
 
 // Creates a TCP client socket connected to host:port with a connect timeout.
