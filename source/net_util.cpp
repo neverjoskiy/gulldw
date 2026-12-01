@@ -5,7 +5,6 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <netdb.h>
 #include <netinet/in.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -52,6 +51,89 @@ std::string ip_via_udp_trick() {
     return ip;
 }
 
+// Hand-rolled DNS A query (no getaddrinfo -> no resolvconf -> no libSceNet).
+// Sends a UDP A/IN query to the default resolver (8.8.8.8 / 1.1.1.1) and
+// parses the first A record. Returns dotted-quad or "" on failure.
+std::string dns_query_a(const std::string& host) {
+    // Build the DNS query.
+    std::string q;
+    auto push16 = [&q](uint16_t v) { q.push_back((char)(v >> 8)); q.push_back((char)(v & 0xff)); };
+    uint16_t txid = (uint16_t)(util::now_ms() & 0xffff);
+    push16(txid);
+    push16(0x0100); // RD=1
+    push16(1);      // QDCOUNT
+    push16(0);      // ANCOUNT
+    push16(0);      // NSCOUNT
+    push16(0);      // ARCOUNT
+    // encode labels properly
+    std::string labels;
+    size_t start = 0;
+    while (start < host.size()) {
+        size_t dot = host.find('.', start);
+        if (dot == std::string::npos) dot = host.size();
+        size_t len = dot - start;
+        if (len > 63) return "";
+        labels.push_back((char)len);
+        labels.append(host, start, len);
+        start = dot + 1;
+    }
+    labels.push_back(0); // root
+    q += labels;
+    push16(1); // QTYPE A
+    push16(1); // QCLASS IN
+
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return "";
+    struct timeval tv;
+    tv.tv_sec = 2;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+    static const char* resolvers[] = {"8.8.8.8", "1.1.1.1"};
+    std::string ip;
+    for (const char* r : resolvers) {
+        sockaddr_in dst;
+        memset(&dst, 0, sizeof(dst));
+        dst.sin_family = AF_INET;
+        dst.sin_port = htons(53);
+        if (inet_pton(AF_INET, r, &dst.sin_addr) != 1) continue;
+        if (sendto(fd, q.data(), q.size(), 0, (sockaddr*)&dst, sizeof(dst)) < 0) continue;
+
+        char buf[1500];
+        ssize_t n = recvfrom(fd, buf, sizeof(buf), 0, nullptr, nullptr);
+        if (n < 12) continue;
+        // verify txid + QR
+        if ((unsigned char)buf[0] != (txid >> 8) || (unsigned char)buf[1] != (txid & 0xff)) continue;
+        if ((buf[2] & 0x80) == 0) continue; // not a response
+        uint16_t ancount = ((unsigned char)buf[6] << 8) | (unsigned char)buf[7];
+        if (ancount == 0) continue;
+        // skip question
+        size_t p = 12;
+        while (p < (size_t)n && buf[p] != 0) p += (unsigned char)buf[p] + 1;
+        p += 5; // null + QTYPE + QCLASS
+        for (uint16_t i = 0; i < ancount && p + 10 <= (size_t)n; i++) {
+            // name (possibly compressed)
+            if ((buf[p] & 0xc0) == 0xc0) p += 2;
+            else { while (p < (size_t)n && buf[p] != 0) p += (unsigned char)buf[p] + 1; p += 1; }
+            if (p + 10 > (size_t)n) break;
+            uint16_t type = ((unsigned char)buf[p] << 8) | (unsigned char)buf[p + 1];
+            uint16_t rdlen = ((unsigned char)buf[p + 8] << 8) | (unsigned char)buf[p + 9];
+            p += 10;
+            if (type == 1 && rdlen == 4 && p + 4 <= (size_t)n) {
+                char obuf[INET_ADDRSTRLEN] = {0};
+                inet_ntop(AF_INET, buf + p, obuf, sizeof(obuf));
+                ip = obuf;
+                break;
+            }
+            p += rdlen;
+        }
+        if (!ip.empty()) break;
+    }
+    close(fd);
+    return ip;
+}
+
 } // namespace
 
 std::string local_ip() {
@@ -61,21 +143,19 @@ std::string local_ip() {
 }
 
 std::string resolve_host(const std::string& host) {
-    struct addrinfo hints;
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo* res = nullptr;
-    int rc = getaddrinfo(host.c_str(), nullptr, &hints, &res);
-    if (rc != 0 || !res) {
-        if (res) freeaddrinfo(res);
-        return "";
+    // If host is already a dotted-quad IPv4 literal, use it directly.
+    {
+        sockaddr_in a;
+        memset(&a, 0, sizeof(a));
+        if (inet_pton(AF_INET, host.c_str(), &a.sin_addr) == 1) return host;
     }
-    char buf[INET_ADDRSTRLEN] = {0};
-    sockaddr_in* sa = (sockaddr_in*)res->ai_addr;
-    inet_ntop(AF_INET, &sa->sin_addr, buf, sizeof(buf));
-    freeaddrinfo(res);
-    return buf;
+    // Minimal DNS A-record query over UDP. getaddrinfo() is intentionally NOT
+    // used: glibc's getaddrinfo pulls resolvconf.lo which references
+    // sceNetGetDnsInfo (libSceNet, NID 0x9C22F437266C7790) - unpatched on
+    // 13.52, the first call is fatal (PRX_NOT_RESOLVED_FUNCTION). A hand-rolled
+    // query needs only socket/sendto/recvfrom (libkernel).
+    std::string ip = dns_query_a(host);
+    return ip;
 }
 
 int tcp_connect(const std::string& host, uint16_t port, int timeout_ms, std::string& errText) {
