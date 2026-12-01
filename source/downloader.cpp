@@ -52,6 +52,7 @@ struct Downloader::Impl {
     std::atomic<uint64_t> nextId{1};
     std::atomic<bool> shuttingDown{false};
     uint64_t lastMetaSaveMs = 0;
+    std::mutex metaM; // guards lastMetaSaveMs (persist_meta runs on worker threads)
 
     std::string pkgDir = PKG_DIR;
     std::string libraryFile = LIBRARY_FILE;
@@ -460,6 +461,8 @@ bool Downloader::Impl::download_segment(std::shared_ptr<Job> job, int segIdx, in
 }
 
 void Downloader::Impl::persist_meta(std::shared_ptr<Job> job, bool force) {
+    // Called from multiple segment threads; lastMetaSaveMs is plain uint64_t.
+    std::lock_guard<std::mutex> g(metaM);
     uint64_t now = util::now_ms();
     if (!force && now - lastMetaSaveMs < META_SAVE_INTERVAL_MS) return;
     lastMetaSaveMs = now;
@@ -688,7 +691,10 @@ uint64_t Downloader::add(const std::string& url, int threads, const std::string&
 
     job->url = u;
     job->addedAt = util::now_ms();
-    job->error.clear();
+    {
+        std::lock_guard<std::mutex> g(job->errM);
+        job->error.clear();
+    }
     job->cancelFlag.store(false);
     job->state.store((int)State::Queued);
 
@@ -785,7 +791,10 @@ bool Downloader::resume(uint64_t id, std::string& errText) {
         return add(job->url, job->threads ? job->threads : 8, job->name, errText) != 0;
     }
     job->cancelFlag.store(false);
-    job->error.clear();
+    {
+        std::lock_guard<std::mutex> g(job->errM);
+        job->error.clear();
+    }
     job->state.store((int)State::Queued);
     uint64_t jid = job->id;
     std::thread([this, job]() {
