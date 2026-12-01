@@ -83,7 +83,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/portlibs-install
-          key: portlibs-zlib131-mbedtls2166-curl780-v2
+          key: portlibs-zlib131-mbedtls2166-curl780-v3
 
       - name: Build portlibs (HTTPS support)
         if: steps.cache-ports.outputs.cache-hit != 'true'
@@ -123,7 +123,7 @@ jobs:
           CFLAGS="$CFLAGS -DSOL_IP=0" LIBS="-lSceNet" \
             ./configure --prefix=$INST/usr --host=x86_64 \
             --disable-shared --enable-static --with-mbedtls --disable-manual \
-            --disable-getaddrinfo \
+            --disable-threaded-resolver \
             || { awk '/checking whether the C compiler works/{f=1} f{print; c++; if(c>45) exit}' /tmp/curl-7.80.0/config.log; exit 1; }
           sed -i 's|#include <osreldate.h>|//#include <osreldate.h>|g' include/curl/curl.h
           make -C lib -j"$(nproc)"
